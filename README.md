@@ -8,6 +8,8 @@ You're coding on your laptop, you have to leave, you say **"move to phone."** Th
 work + the full context lands on your phone; you continue there. Say **"back to
 laptop"** when you're back and it merges what the phone did into your real repo.
 
+![claude-handover — laptop ↔ phone session relay](docs/architecture.png)
+
 ## Why it needs a "hub" repo
 
 Two hard facts shape the design:

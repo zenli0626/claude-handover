@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>claude-handover — architecture</title>
+<style>
+  :root{
+    --ink:#1f2430; --muted:#6b7280; --line:#e6e8ee; --bg:#ffffff; --panel:#fafbfc;
+    --laptop:#eef2f7; --laptopbd:#cdd6e4;
+    --hub:#fff7ed; --hubbd:#f6c98a; --hubtab:#ea8c2f;
+    --phone:#f3effc; --phonebd:#cdbdf0; --phonetab:#7c54d6;
+    --fwd:#16a34a; --back:#2563eb; --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#0e0f13;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);padding:28px}
+  .sheet{max-width:1180px;margin:0 auto;background:var(--bg);border-radius:18px;padding:34px 38px 30px;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+  h1{font-size:26px;margin:0 0 4px;letter-spacing:-.3px}
+  .rule{height:1px;background:var(--line);margin:14px 0 16px}
+  .lede{font-size:15px;line-height:1.6;color:#384152;margin:0 0 22px;max-width:980px}
+  .lede b{color:var(--ink)}
+
+  .diagram{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 22px;display:grid;
+    grid-template-columns:1fr 132px 1.25fr 132px 1fr;align-items:stretch;gap:6px}
+  .zone{border-radius:14px;padding:14px 13px 16px;position:relative;border:1.5px solid}
+  .zone.laptop{background:var(--laptop);border-color:var(--laptopbd)}
+  .zone.hub{background:var(--hub);border-color:var(--hubbd)}
+  .zone.phone{background:var(--phone);border-color:var(--phonebd)}
+  .tab{position:absolute;top:-12px;left:14px;font-size:12px;font-weight:700;color:#fff;padding:3px 11px;border-radius:8px;letter-spacing:.2px}
+  .laptop .tab{background:#64748b}
+  .hub .tab{background:var(--hubtab)}
+  .phone .tab{background:var(--phonetab)}
+  .ztitle{font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 12px;text-transform:none}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:8px 0;
+    box-shadow:0 1px 2px rgba(20,30,60,.05);font-size:13px;line-height:1.35}
+  .card .h{font-weight:700;display:flex;gap:8px;align-items:center}
+  .card .s{color:var(--muted);font-size:11.5px;margin-top:2px}
+  .ico{font-size:15px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+
+  .files{background:#fffdf8;border:1px dashed var(--hubbd);border-radius:10px;padding:8px 10px;margin-top:6px}
+  .files .flabel{font-size:11px;font-weight:700;color:var(--hubtab);margin-bottom:4px;letter-spacing:.3px}
+  .frow{display:flex;gap:8px;align-items:baseline;font-size:12px;padding:3px 0;border-top:1px solid #f1ead9}
+  .frow:first-of-type{border-top:none}
+  .frow .fn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;white-space:nowrap}
+  .frow .fd{color:var(--muted);font-size:11px}
+
+  .telegram{margin-top:10px;background:#e8f3ff;border:1px solid #b9d8fb;color:#1f5fb0;border-radius:9px;padding:7px 10px;font-size:12px;font-weight:600;display:flex;gap:7px;align-items:center}
+
+  .conn{display:flex;flex-direction:column;justify-content:center;gap:18px;padding:6px 0}
+  .pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:6px 4px;text-align:center;position:relative;color:#fff;line-height:1.25}
+  .pill.fwd{background:var(--fwd)}
+  .pill.back{background:var(--back)}
+  .pill .step{display:inline-flex;width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.28);align-items:center;justify-content:center;font-size:10px;margin:0 3px}
+  .arrowline{font-size:13px;opacity:.9}
+
+  .legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:18px;font-size:12.5px;color:#374151}
+  .legend .k{display:inline-flex;align-items:center;gap:7px}
+  .dot{width:11px;height:11px;border-radius:3px;display:inline-block}
+  .steps{margin-top:14px;font-size:12.5px;color:#374151;line-height:1.55}
+  .steps b{color:var(--ink)}
+
+  .foot{margin-top:18px;border-top:1px solid var(--line);padding-top:13px;color:var(--muted);font-size:12.5px;line-height:1.6}
+  .foot .warn{color:#b4530a;font-weight:600}
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <h1>claude-handover</h1>
+    <div class="rule"></div>
+    <p class="lede"><b>claude-handover</b> continues a <b>Claude Code</b> session between your <b>laptop and phone</b> — from <i>any</i> repo. Because a phone session can't see the laptop's disk and can't clone an arbitrary repo, every handoff routes through one <b>private hub repo</b> permanently connected to the phone. The laptop bundles <b>{context + diff + the files in play}</b> into the hub; the phone works on that snapshot and pushes back; the laptop lands only what changed into the real repo.</p>
+
+    <div class="diagram">
+      <!-- LAPTOP -->
+      <div class="zone laptop">
+        <span class="tab">💻 LAPTOP</span>
+        <div class="ztitle">Claude Code · any repo</div>
+        <div class="card"><div class="h"><span class="ico">📁</span> Source repo</div><div class="s">the real project on disk</div></div>
+        <div class="card"><div class="h"><span class="ico">✦</span> Touched files</div><div class="s">only this session's files (scope — never <span class="mono">git add -A</span>)</div></div>
+        <div class="card"><div class="h"><span class="ico">🧩</span> stage → ship</div><div class="s">bundle &amp; push to the hub</div></div>
+      </div>
+
+      <!-- connector 1 -->
+      <div class="conn">
+        <div class="pill fwd"><span class="step">1</span> move to phone <div class="arrowline">▶</div></div>
+        <div class="pill back"><div class="arrowline">◀</div> back to laptop <span class="step">4</span></div>
+      </div>
+
+      <!-- HUB -->
+      <div class="zone hub">
+        <span class="tab">🗂 HUB REPO · GitHub</span>
+        <div class="ztitle">always connected to the phone · stays private</div>
+        <div class="files">
+          <div class="flabel">current/ — the payload</div>
+          <div class="frow"><span class="fn">CONTEXT.md</span><span class="fd">the why · decisions</span></div>
+          <div class="frow"><span class="fn">HANDOVER.md</span><span class="fd">state + next action</span></div>
+          <div class="frow"><span class="fn">source-repo.txt</span><span class="fd">repo · branch · base</span></div>
+          <div class="frow"><span class="fn">changes.patch</span><span class="fd">laptop WIP diff</span></div>
+          <div class="frow"><span class="fn">files/</span><span class="fd">snapshot the phone edits</span></div>
+          <div class="frow"><span class="fn">PHONE_OUTPUT.md</span><span class="fd">phone writes results</span></div>
+        </div>
+        <div class="telegram"><span class="ico">✈️</span> Telegram — paste-ready bootstrap prompt → phone</div>
+      </div>
+
+      <!-- connector 2 -->
+      <div class="conn">
+        <div class="pill fwd"><span class="step">2</span> open hub session <div class="arrowline">▶</div></div>
+        <div class="pill back"><div class="arrowline">◀</div> draft PR <span class="step">3</span></div>
+      </div>
+
+      <!-- PHONE -->
+      <div class="zone phone">
+        <span class="tab">📱 PHONE</span>
+        <div class="ztitle">Claude Code · cloud (iOS / web)</div>
+        <div class="card"><div class="h"><span class="ico">⬇️</span> pull the hub</div><div class="s"><span class="mono">git checkout main &amp;&amp; pull</span></div></div>
+        <div class="card"><div class="h"><span class="ico">✏️</span> work the snapshot</div><div class="s">read CONTEXT + HANDOVER, edit <span class="mono">files/</span> — not a live build</div></div>
+        <div class="card"><div class="h"><span class="ico">⬆️</span> push back</div><div class="s">write <span class="mono">PHONE_OUTPUT.md</span> → opens a <b>draft PR</b></div></div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="k"><span class="dot" style="background:var(--fwd)"></span> Flow A — laptop → phone (steps 1–2)</span>
+      <span class="k"><span class="dot" style="background:var(--back)"></span> Flow B — phone → laptop (steps 3–4)</span>
+      <span class="k"><span class="dot" style="background:var(--hubtab)"></span> hub payload (<span class="mono">current/</span>)</span>
+    </div>
+
+    <div class="steps">
+      <b>1</b> laptop stages touched files + context into the hub and pushes, then Telegrams a prompt &nbsp;·&nbsp;
+      <b>2</b> phone opens its hub session, reads the docs, edits the snapshot, writes <span class="mono">PHONE_OUTPUT.md</span> &nbsp;·&nbsp;
+      <b>3</b> phone pushes as a draft PR &nbsp;·&nbsp;
+      <b>4</b> laptop merges the PR and lands <i>only</i> the files the phone changed back into the real repo.
+    </div>
+
+    <div class="foot">
+      The phone works on a <b>snapshot</b> — great for read / decide / draft / edit-text, not for building or running the project. A file edited on <i>both</i> sides lands as <span class="mono">&lt;file&gt;.fromphone</span> instead of being overwritten.
+      <br><span class="warn">Keep the hub repo private — in use it holds snapshots of your real work.</span>
+    </div>
+  </div>
+</body>
+</html>
